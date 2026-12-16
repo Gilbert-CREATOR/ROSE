@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Panel de citas</title>
+<meta name="robots" content="noindex">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link href="https://fonts.googleapis.com/css2?family=Jost:wght@300;400;500&family=Pinyon+Script&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#000;--fg:#F6F1E9;--dim:rgba(246,241,233,.62);--line:rgba(246,241,233,.28)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:Jost,Arial,sans-serif;font-weight:300;line-height:1.5;padding:max(18px,env(safe-area-inset-top)) 18px 40px}
+main{max-width:640px;margin:0 auto}
+h1{font-family:"Pinyon Script",cursive;font-weight:400;font-size:2.6rem;margin:6px 0 2px}
+button,input{font:inherit;color:inherit}
+input{width:100%;background:#000;border:1px solid var(--line);border-radius:12px;padding:13px 14px}
+.btn{background:#fff;color:#111;border:0;border-radius:999px;padding:11px 20px;font-weight:500;cursor:pointer}
+.btn.o{background:none;color:var(--fg);border:1px solid var(--line)}
+.btn.sm{padding:8px 14px;font-size:.88rem}
+.top{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.tabs{display:flex;gap:8px;flex-wrap:wrap;margin:16px 0 8px}
+.tab{border:1px solid var(--line);background:none;border-radius:999px;padding:8px 14px;cursor:pointer;font-size:.9rem}
+.tab.on{background:#fff;color:#111;border-color:#fff;font-weight:500}
+h2{font-weight:500;font-size:1rem;text-transform:capitalize;margin:24px 0 8px;color:var(--dim);letter-spacing:.04em}
+.card{border:1px solid var(--line);border-radius:16px;padding:14px 16px;margin-bottom:10px;background:rgba(255,255,255,.03)}
+.row{display:flex;justify-content:space-between;gap:10px;align-items:baseline}
+.hora{font-size:1.3rem;font-weight:500}
+.badge{font-size:.78rem;border:1px solid var(--line);border-radius:999px;padding:2px 10px;color:var(--dim)}
+.badge.pendiente{color:#ffe08a;border-color:#ffe08a}.badge.confirmada{color:#8ee6b0;border-color:#8ee6b0}.badge.cancelada{opacity:.6}
+.meta{color:var(--dim);font-size:.92rem;margin:4px 0 10px}
+.meta a{color:var(--fg)}
+.acts{display:flex;gap:8px;flex-wrap:wrap}
+.msg{color:#ffb4a8;min-height:1.3em;font-size:.9rem}
+.vacio{color:var(--dim);text-align:center;padding:30px 0}
+#login{max-width:340px;margin:18vh auto 0}
+#app{display:none}
+</style>
+</head>
+<body>
+<main>
+  <div id="login">
+    <h1>Panel de citas</h1>
+    <p style="color:var(--dim);margin:0 0 16px">Entra con tu contraseña.</p>
+    <input id="pw" type="password" autocomplete="current-password" placeholder="Contraseña">
+    <p class="msg" id="lm"></p>
+    <button class="btn" id="entrar" style="width:100%">Entrar</button>
+  </div>
+  <div id="app">
+    <div class="top"><h1>Citas</h1><button class="btn o sm" id="salir">Salir</button></div>
+    <div class="tabs" id="tabs"></div>
+    <p class="msg" id="am"></p>
+    <div id="lista"></div>
+  </div>
+</main>
+<script>
+(function(){
+  var $=function(i){return document.getElementById(i)};
+  var tok=sessionStorage.getItem("t")||"",filtro="pendiente",datos=[],timer=null;
+  var TABS=[["pendiente","Pendientes"],["confirmada","Confirmadas"],["cancelada","Canceladas"],["todas","Todas"]];
+  function h12(min){var h=Math.floor(min/60),m=min%60;return ((h%12)||12)+":"+(m<10?"0":"")+m+" "+(h<12?"a. m.":"p. m.")}
+  function api(url,opt){
+    opt=opt||{};opt.headers={"Content-Type":"application/json",Authorization:"Bearer "+tok};
+    return fetch(url,opt).then(function(r){return r.json().then(function(j){
+      if(r.status===401&&tok){salir()}
+      return {ok:r.ok,status:r.status,j:j}})});
+  }
+  function mostrar(on){$("login").style.display=on?"none":"block";$("app").style.display=on?"block":"none"}
+  function salir(){tok="";sessionStorage.removeItem("t");clearInterval(timer);mostrar(false)}
+  function cargar(){
+    api("/api/admin/citas").then(function(x){if(x.ok){datos=x.j;pintar()}else if(x.status!==401){$("am").textContent=x.j.error||"Error"}});
+  }
+  function el(t,c,x){var e=document.createElement(t);if(c)e.className=c;if(x!==undefined)e.textContent=x;return e}
+  function pintar(){
+    var tb=$("tabs");tb.innerHTML="";
+    TABS.forEach(function(t){
+      var n=t[0]==="todas"?datos.length:datos.filter(function(d){return d.estado===t[0]}).length;
+      var b=el("button","tab"+(filtro===t[0]?" on":""),t[1]+" ("+n+")");
+      b.onclick=function(){filtro=t[0];pintar()};tb.appendChild(b);
+    });
+    var L=$("lista");L.innerHTML="";
+    var v=datos.filter(function(d){return filtro==="todas"||d.estado===filtro});
+    if(!v.length){L.appendChild(el("p","vacio","No hay citas aquí."));return}
+    var dia="";
+    v.forEach(function(d){
+      if(d.fecha!==dia){dia=d.fecha;L.appendChild(el("h2","",new Date(d.fecha+"T12:00:00").toLocaleDateString("es-DO",{weekday:"long",day:"numeric",month:"long"})))}
+      var c=el("div","card"),r=el("div","row");
+      r.appendChild(el("span","hora",h12(d.minutos)));r.appendChild(el("span","badge "+d.estado,d.estado));c.appendChild(r);
+      var m=el("div","meta");m.appendChild(document.createTextNode(d.nombre+" · "+d.ocasion+" · "));
+      var dg=d.telefono.length===10?"1"+d.telefono:d.telefono;
+      var a=el("a","",d.telefono);a.href="https://wa.me/"+dg;a.target="_blank";a.rel="noopener";m.appendChild(a);c.appendChild(m);
+      var ac=el("div","acts");
+      function bt(txt,est,o){var b=el("button","btn sm"+(o?" o":""),txt);b.onclick=function(){cambiar(d.id,est)};ac.appendChild(b)}
+      if(d.estado==="pendiente"){bt("Confirmar","confirmada");bt("Cancelar y liberar hora","cancelada",1)}
+      else if(d.estado==="confirmada"){bt("Liberar hora","cancelada",1)}
+      else{bt("Reactivar","pendiente",1)}
+      c.appendChild(ac);L.appendChild(c);
+    });
+  }
+  function cambiar(id,estado){
+    $("am").textContent="";
+    api("/api/admin/citas/"+id,{method:"PATCH",body:JSON.stringify({estado:estado})}).then(function(x){
+      if(!x.ok)$("am").textContent=x.j.error||"No se pudo cambiar";
+      cargar();
+    });
+  }
+  function entrar(){
+    $("lm").textContent="";
+    api("/api/admin/login",{method:"POST",body:JSON.stringify({password:$("pw").value})}).then(function(x){
+      if(!x.ok){$("lm").textContent=x.j.error||"Error";return}
+      tok=x.j.token;sessionStorage.setItem("t",tok);$("pw").value="";iniciar();
+    }).catch(function(){$("lm").textContent="No hay conexión."});
+  }
+  function iniciar(){mostrar(true);cargar();clearInterval(timer);timer=setInterval(cargar,30000)}
+  $("entrar").onclick=entrar;
+  $("pw").addEventListener("keydown",function(e){if(e.key==="Enter")entrar()});
+  $("salir").onclick=salir;
+  if(tok)iniciar();
+})();
+</script>
+</body>
+</html>
